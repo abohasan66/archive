@@ -321,6 +321,8 @@
           <option value="حكمة عميقة">حكمة عميقة</option>
           <option value="عتاب">عتاب</option>
           <option value="إيمانيات">إيمانيات</option>
+          <option value="رثائيات">رثائيات</option>
+          <option value="نثريات بليغة">نثريات بليغة</option>
         </select>
         <input id="newPoet" type="text" placeholder="اسم الشاعر (اختياري)" />
       </div>
@@ -370,6 +372,8 @@
     <button class="tab" onclick="setTab('حكمة عميقة', this)">حكمة عميقة</button>
     <button class="tab" onclick="setTab('عتاب', this)">عتاب</button>
     <button class="tab" onclick="setTab('إيمانيات', this)">إيمانيات</button>
+    <button class="tab" onclick="setTab('رثائيات', this)">رثائيات</button>
+    <button class="tab" onclick="setTab('نثريات بليغة', this)">نثريات بليغة</button>
   </div>
 
   <h2 id="viewTitle" class="view-title hidden"></h2>
@@ -496,6 +500,8 @@
 
   // كل شطر في سطر، وكل شطرين معًا، وسطر فارغ بين الأبيات
   function formatForTelegram(p) {
+    // النثر يُنشر كما كُتب، دون تقسيم أشطر أو تمديد
+    if (p.category === PROSE) return p.text.trim() + (p.poet ? `\n\n📝 ${p.poet}` : "");
     const lines = p.text.split("\n").map(l => l.trim().replace(/\s+/g, " ")).filter(Boolean);
     // غير المنسوب يوضع بين علامتي تنصيص
     if (!p.poet && lines.length) {
@@ -628,15 +634,17 @@
     if (andQueue) toggleQueue(poems[0].id);
   }
 
-  const CATS = ["وجدانيات", "حكمة عميقة", "عتاب", "إيمانيات"];
+  const CATS = ["وجدانيات", "حكمة عميقة", "عتاب", "إيمانيات", "رثائيات", "نثريات بليغة"];
+  const PROSE = "نثريات بليغة";
 
   function parseBulk(raw) {
     const items = [], bad = [];
     raw.replace(/```.*$/gm, "")
       .split(/^[ \t]*(?:[-—–]{2,}|—)[ \t]*$/m)
-      .map(b => b.replace(/[*#]/g, "").split("\n").map(l => l.trim()).filter(Boolean))
-      .filter(lines => lines.length)
-      .forEach((lines, i) => {
+      .map(b => b.replace(/[*#]/g, "").split("\n").map(l => l.trim()))
+      .filter(all => all.some(Boolean))
+      .forEach((all, i) => {
+        const lines = all.filter(Boolean);
         let category = "", poet = "";
         const verses = [];
         lines.forEach(l => {
@@ -647,7 +655,12 @@
         });
         if (/^(مجهول|غير معروف|بدون نسبة)$/.test(poet)) poet = "";
         // كل مختارة: قسم معروف وأشطر زوجية العدد
-        if (!CATS.includes(category) || !verses.length || verses.length % 2) return bad.push(i + 1);
+        if (!CATS.includes(category) || !verses.length) return bad.push(i + 1);
+        if (category === PROSE) {
+          const text = all.filter(l => !/^(القسم|الشاعر)\s*[:：]/.test(l)).join("\n").trim();
+          return items.push({ category, poet, text });
+        }
+        if (verses.length % 2) return bad.push(i + 1);
         const pairs = [];
         for (let v = 0; v < verses.length; v += 2) pairs.push(verses.slice(v, v + 2).join("\n"));
         items.push({ category, poet, text: pairs.join("\n\n") });
@@ -750,7 +763,7 @@
     input.value = "";
     if (!file) return;
     try {
-      const cats = ["وجدانيات", "حكمة عميقة", "عتاب", "إيمانيات"];
+      const cats = CATS;
       const items = JSON.parse(await file.text()).map(x => {
         if (!Number.isFinite(x.id) || typeof x.text !== "string") throw new Error("bad");
         return {
@@ -778,7 +791,7 @@
     const p = poems.find(x => x.id === id);
     const card = document.getElementById("card-" + id);
     if (!p || !card) return;
-    const cats = ["وجدانيات", "حكمة عميقة", "عتاب", "إيمانيات"];
+    const cats = CATS;
     card.innerHTML = `
       <div class="form-grid">
         <select>${cats.map(c => `<option>${c}</option>`).join("")}</select>
