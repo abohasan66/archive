@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>أرشيف — مختارات الشعر العربي</title>
+  <style>
+    :root {
+      --bg: #faf7f2;
+      --surface: #ffffff;
+      --surface-soft: #f4efe6;
+      --border: #e5dccd;
+      --text: #2c251d;
+      --muted: #786c5e;
+      --accent: #8c5a2b;
+      --accent-soft: #f3e8dc;
+      --green: #2e6f40;
+      --green-soft: #e8f3eb;
+      --danger: #a83838;
+      --shadow: 0 4px 14px rgba(60, 42, 20, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Geeza Pro", "SF Arabic", "Amiri", "Traditional Arabic", Tahoma, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.8;
+    }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 18px 16px 14px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .header-inner {
+      max-width: 900px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.55rem;
+      color: var(--accent);
+      letter-spacing: 0;
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 7px 13px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      transition: 0.15s ease;
+    }
+
+    button:hover {
+      background: var(--surface-soft);
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    button.primary:hover {
+      opacity: 0.92;
+    }
+
+    button.success {
+      background: var(--green);
+      color: #fff;
+      border-color: var(--green);
+    }
+
+    button.danger {
+      color: var(--danger);
+      border-color: #ebd0d0;
+    }
+
+    main {
+      max-width: 900px;
+      margin: 20px auto 60px;
+      padding: 0 14px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 16px;
+    }
+
+    .tab {
+      white-space: nowrap;
+      padding: 8px 15px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 0.92rem;
+    }
+
+    .tab.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+      margin-bottom: 18px;
+    }
+
+    .grid-cards {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .badge.ready {
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .poet {
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .verses {
+      font-size: 1.12rem;
+      white-space: pre-line;
+      margin: 10px 0 14px;
+      color: var(--text);
+    }
+
+    .card-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      border-top: 1px dashed var(--border);
+      padding-top: 10px;
+    }
+
+    .form-grid {
+      display: grid;
+      gap: 10px;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      background: #fff;
+      color: var(--text);
+    }
+
+    textarea {
+      min-height: 95px;
+      resize: vertical;
+      line-height: 1.7;
+    }
+
+    .hidden { display: none !important; }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #2c251d;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: 0.2s ease;
+    }
+
+    .toast.show { opacity: 1; }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    @media (max-width: 600px) {
+      .row-2 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="brand">
+      <h1>أرشيف</h1>
+      <p>مختارات الشعر العربي الفصيح وتجهيز النشر للتليجرام</p>
+    </div>
+    <div class="top-actions">
+      <button onclick="toggleSection('addPanel')">+ إضافة أبيات</button>
+      <button onclick="toggleSection('tgPanel')">إعدادات التليجرام</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- إضافة أبيات -->
+  <section id="addPanel" class="panel hidden">
+    <h3 style="margin-top:0">إضافة أبيات جديدة للأرشيف</h3>
+    <div class="form-grid">
+      <div class="row-2">
+        <select id="newCat">
+          <option value="وجدانيات">وجدانيات</option>
+          <option value="حكمة عميقة">حكمة عميقة</option>
+          <option value="عتاب">عتاب</option>
+          <option value="إيمانيات">إيمانيات</option>
+        </select>
+        <input id="newPoet" type="text" placeholder="اسم الشاعر (اختياري)" />
+      </div>
+      <textarea id="newText" placeholder="اكتب الأبيات هنا..."></textarea>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button onclick="toggleSection('addPanel')">إلغاء</button>
+        <button class="primary" onclick="addPoem()">حفظ في الأرشيف</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- إعدادات التليجرام -->
+  <section id="tgPanel" class="panel hidden">
+    <h3 style="margin-top:0">ربط بوت التليجرام (اختياري)</h3>
+    <p style="font-size:0.88rem; color:var(--muted); margin-top:0">
+      ضع رمز البوت ومعرّف القناة (مثل @mychannel) لإرسال الأبيات مباشرة من قسم النشر، وتُحفظ الإعدادات في متصفحك فقط.
+    </p>
+    <div class="form-grid">
+      <div class="row-2">
+        <input id="tgToken" type="text" placeholder="Bot Token من @BotFather" />
+        <input id="tgChannel" type="text" placeholder="معرّف القناة (@channel)" />
+      </div>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button onclick="exportData()">تصدير نسخة احتياطية</button>
+        <button class="primary" onclick="saveTgSettings()">حفظ الإعدادات</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- التبويبات -->
+  <div class="tabs" id="tabs">
+    <button class="tab active" onclick="setTab('الكل', this)">الكل</button>
+    <button class="tab" onclick="setTab('وجدانيات', this)">وجدانيات</button>
+    <button class="tab" onclick="setTab('حكمة عميقة', this)">حكمة عميقة</button>
+    <button class="tab" onclick="setTab('عتاب', this)">عتاب</button>
+    <button class="tab" onclick="setTab('إيمانيات', this)">إيمانيات</button>
+    <button class="tab" onclick="setTab('قسم النشر', this)">قسم النشر</button>
+  </div>
+
+  <!-- قائمة الأبيات -->
+  <div id="cardsContainer" class="grid-cards"></div>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script>
+  const DEFAULT_POEMS = [
+    {
+      id: 1,
+      category: "وجدانيات",
+      poet: "ابن زيدون",
+      text: "إني ذكرتكِ بالزهراءِ مشتاقا
+والأفقُ طلقٌ ومرأى الأرضِ قد راقا
+
+وللنسيمِ اعتلالٌ في أصائلهِ
+كأنه رقّ لي فاعتلّ إشفاقا",
+      inQueue: true
+    },
+    {
+      id: 2,
+      category: "وجدانيات",
+      poet: "الشريف الرضي",
+      text: "ولقد مررتُ على ديارهمُ
+وطلولُها بيدِ البِلى نَهبُ
+
+وتلفتتْ عيني فمذ خفيتْ
+عني الطلولُ تلفتَ القلبُ",
+      inQueue: false
+    },
+    {
+      id: 3,
+      category: "حكمة عميقة",
+      poet: "أبو العلاء المعري",
+      text: "وإذا منعتَ فأعطِ منعًا ليّنًا
+فاللينُ يجبرُ قسوةَ الحرمانِ",
+      inQueue: false
+    }
+  ];
+
+  let poems = JSON.parse(localStorage.getItem("archive_poems_v1")) || DEFAULT_POEMS;
+  let currentTab = "الكل";
+
+  function savePoems() {
+    localStorage.setItem("archive_poems_v1", JSON.stringify(poems));
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    setTimeout(() => t.classList.remove("show"), 2200);
+  }
+
+  function toggleSection(id) {
+    document.getElementById(id).classList.toggle("hidden");
+  }
+
+  function setTab(tab, btn) {
+    currentTab = tab;
+    document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    render();
+  }
+
+  function formatForTelegram(p) {
+    return p.poet ? `${p.text}
+
+— ${p.poet}` : p.text;
+  }
+
+  function copyPoem(id) {
+    const p = poems.find(x => x.id === id);
+    if (!p) return;
+    navigator.clipboard.writeText(formatForTelegram(p)).then(() => {
+      showToast("تم نسخ الأبيات للتليجرام");
+    });
+  }
+
+  function toggleQueue(id) {
+    const p = poems.find(x => x.id === id);
+    if (!p) return;
+    p.inQueue = !p.inQueue;
+    savePoems();
+    render();
+    showToast(p.inQueue ? "نُقلت إلى قسم النشر" : "أُزيلت من قسم النشر");
+  }
+
+  function deletePoem(id) {
+    poems = poems.filter(x => x.id !== id);
+    savePoems();
+    render();
+    showToast("تم الحذف");
+  }
+
+  function addPoem() {
+    const category = document.getElementById("newCat").value;
+    const poet = document.getElementById("newPoet").value.trim();
+    const text = document.getElementById("newText").value.trim();
+    if (!text) return showToast("اكتب الأبيات أولًا");
+
+    poems.unshift({
+      id: Date.now(),
+      category,
+      poet,
+      text,
+      inQueue: false
+    });
+    savePoems();
+    document.getElementById("newPoet").value = "";
+    document.getElementById("newText").value = "";
+    toggleSection("addPanel");
+    render();
+    showToast("تمت الإضافة للأرشيف");
+  }
+
+  function saveTgSettings() {
+    localStorage.setItem("archive_tg_token", document.getElementById("tgToken").value.trim());
+    localStorage.setItem("archive_tg_channel", document.getElementById("tgChannel").value.trim());
+    toggleSection("tgPanel");
+    showToast("تم حفظ إعدادات التليجرام");
+  }
+
+  async function sendToTelegram(id) {
+    const token = localStorage.getItem("archive_tg_token");
+    const chatId = localStorage.getItem("archive_tg_channel");
+    if (!token || !chatId) {
+      toggleSection("tgPanel");
+      return showToast("أدخل رمز البوت ومعرّف القناة أولًا");
+    }
+    const p = poems.find(x => x.id === id);
+    if (!p) return;
+
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: chatId, text: formatForTelegram(p) })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        showToast("تم الإرسال إلى القناة بنجاح");
+      } else {
+        showToast("تعذّر الإرسال: تأكد من صلاحية البوت في القناة");
+      }
+    } catch {
+      showToast("حدث خطأ في الاتصال بالتليجرام");
+    }
+  }
+
+  function exportData() {
+    const blob = new Blob([JSON.stringify(poems, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "archive-backup.json";
+    a.click();
+  }
+
+  function render() {
+    const container = document.getElementById("cardsContainer");
+    let list = poems;
+    if (currentTab === "قسم النشر") {
+      list = poems.filter(p => p.inQueue);
+    } else if (currentTab !== "الكل") {
+      list = poems.filter(p => p.category === currentTab);
+    }
+
+    if (!list.length) {
+      container.innerHTML = `<div class="panel" style="text-align:center; color:var(--muted);">لا توجد أبيات في هذا القسم حاليًا.</div>`;
+      return;
+    }
+
+    container.innerHTML = list.map(p => `
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <span class="badge">${p.category}</span>
+            ${p.inQueue ? '<span class="badge ready">جاهز للنشر</span>' : ''}
+          </div>
+          <span class="poet">${p.poet || 'بدون نسبة'}</span>
+        </div>
+        <div class="verses">${p.text}</div>
+        <div class="card-actions">
+          <button onclick="copyPoem(${p.id})">نسخ للتليجرام</button>
+          <button class="${p.inQueue ? '' : 'primary'}" onclick="toggleQueue(${p.id})">
+            ${p.inQueue ? 'إزالة من النشر' : 'نقل لقسم النشر'}
+          </button>
+          ${currentTab === 'قسم النشر' ? `<button class="success" onclick="sendToTelegram(${p.id})">إرسال للقناة الآن</button>` : ''}
+          <button class="danger" onclick="deletePoem(${p.id})">حذف</button>
+        </div>
+      </article>
+    `).join("");
+  }
+
+  document.getElementById("tgToken").value = localStorage.getItem("archive_tg_token") || "";
+  document.getElementById("tgChannel").value = localStorage.getItem("archive_tg_channel") || "";
+  render();
+</script>
+
+</body>
+</html>
