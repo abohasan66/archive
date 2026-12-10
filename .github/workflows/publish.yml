@@ -1,0 +1,63 @@
+name: publish
+
+on:
+  schedule:
+    - cron: "53 10 * * *"   # 1:53 ظهرًا بتوقيت الرياض
+    - cron: "53 17 * * *"   # 8:53 مساءً بتوقيت الرياض
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: publish
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish next poem
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, sys, urllib.request, datetime
+
+          def git(*a):
+              return subprocess.run(["git", *a]).returncode == 0
+
+          def load():
+              if not os.path.exists("queue.json"):
+                  return {"queue": [], "published": []}
+              with open("queue.json", encoding="utf-8") as f:
+                  return json.load(f)
+
+          data = load()
+          if not data["queue"]:
+              print("القائمة فارغة")
+              sys.exit(0)
+          item = data["queue"][0]
+
+          body = json.dumps({"chat_id": "@solafaladab", "text": item["text"]}).encode()
+          req = urllib.request.Request(
+              "https://api.telegram.org/bot" + os.environ["TOKEN"].strip() + "/sendMessage",
+              data=body, headers={"Content-Type": "application/json"})
+          urllib.request.urlopen(req, timeout=30)
+
+          item["at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+          git("config", "user.name", "publisher")
+          git("config", "user.email", "publisher@users.noreply.github.com")
+          for attempt in range(5):
+              git("fetch", "origin", "main")
+              git("reset", "--hard", "origin/main")
+              data = load()
+              data["queue"] = [x for x in data["queue"] if x["id"] != item["id"]]
+              data["published"].append(item)
+              with open("queue.json", "w", encoding="utf-8") as f:
+                  json.dump(data, f, ensure_ascii=False, indent=1)
+              git("add", "queue.json")
+              git("commit", "-m", "نُشر منشور")
+              if git("push", "origin", "HEAD:main"):
+                  sys.exit(0)
+          sys.exit("نُشر ولم تُحدّث القائمة")
+          PY
