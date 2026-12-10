@@ -385,10 +385,39 @@
     render();
   }
 
-  function formatForTelegram(p) {
-    return p.poet ? `${p.text}
+  // قياس عرض السطر بخط الآيفون (وهو خط تيليجرام فيه)
+  const ruler = document.createElement("canvas").getContext("2d");
+  ruler.font = "17px -apple-system, system-ui, sans-serif";
+  const widthOf = s => ruler.measureText(s).width;
 
-— ${p.poet}` : p.text;
+  // توسيع المسافات بين الكلمات حتى يبلغ السطر العرض المطلوب
+  function justifyLine(line, target) {
+    const words = line.split(/\s+/);
+    if (words.length < 2) return line;
+    const gaps = words.slice(1).map(() => " ");
+    const build = () => words.reduce((out, w, i) => out + gaps[i - 1] + w);
+    let i = 0;
+    for (const space of [" ", " "]) {
+      for (let n = 0; n < 200; n++) {
+        const g = i % gaps.length;
+        const old = gaps[g];
+        gaps[g] = old + space;
+        if (widthOf(build()) > target + 0.5) { gaps[g] = old; break; }
+        i++;
+      }
+    }
+    return build();
+  }
+
+  // كل شطر في سطر، وكل شطرين معًا، وسطر فارغ بين الأبيات
+  function formatForTelegram(p) {
+    const lines = p.text.split("\n").map(l => l.trim().replace(/\s+/g, " ")).filter(Boolean);
+    const target = Math.max(...lines.map(widthOf));
+    const even = lines.map(l => justifyLine(l, target));
+    const verses = [];
+    for (let i = 0; i < even.length; i += 2) verses.push(even.slice(i, i + 2).join("\n"));
+    if (p.poet) verses.push(`📝 ${p.poet}`);
+    return verses.join("\n\n");
   }
 
   function copyPoem(id) {
