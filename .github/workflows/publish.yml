@@ -1,9 +1,9 @@
 name: publish
 
 on:
-  schedule:
-    - cron: "53 10 * * *"   # 1:53 ظهرًا بتوقيت الرياض
-    - cron: "53 17 * * *"   # 8:53 مساءً بتوقيت الرياض
+
+
+
   workflow_dispatch:
 
 permissions:
