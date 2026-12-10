@@ -412,6 +412,11 @@
   // كل شطر في سطر، وكل شطرين معًا، وسطر فارغ بين الأبيات
   function formatForTelegram(p) {
     const lines = p.text.split("\n").map(l => l.trim().replace(/\s+/g, " ")).filter(Boolean);
+    // غير المنسوب يوضع بين علامتي تنصيص
+    if (!p.poet && lines.length) {
+      lines[0] = '"' + lines[0];
+      lines[lines.length - 1] += '"';
+    }
     const target = Math.max(...lines.map(widthOf));
     const even = lines.map(l => justifyLine(l, target));
     const verses = [];
