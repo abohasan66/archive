@@ -774,6 +774,52 @@
     }
   }
 
+  function editPoem(id) {
+    const p = poems.find(x => x.id === id);
+    const card = document.getElementById("card-" + id);
+    if (!p || !card) return;
+    const cats = ["وجدانيات", "حكمة عميقة", "عتاب", "إيمانيات"];
+    card.innerHTML = `
+      <div class="form-grid">
+        <select>${cats.map(c => `<option>${c}</option>`).join("")}</select>
+        <input type="text" placeholder="اسم الشاعر (اتركه فارغًا إن لم يثبت)" />
+        <textarea></textarea>
+        <div class="card-actions">
+          <button class="success" onclick="saveEdit(${id})">حفظ التعديل</button>
+          <button onclick="render()">إلغاء</button>
+        </div>
+      </div>`;
+    card.querySelector("select").value = p.category;
+    card.querySelector("input").value = p.poet;
+    card.querySelector("textarea").value = p.text;
+  }
+
+  async function saveEdit(id) {
+    const p = poems.find(x => x.id === id);
+    const card = document.getElementById("card-" + id);
+    const edited = {
+      category: card.querySelector("select").value,
+      poet: card.querySelector("input").value.trim(),
+      text: card.querySelector("textarea").value.trim()
+    };
+    if (!edited.text) return showToast("الأبيات فارغة");
+    // المختارة المنتظرة يتحدث نصها في قائمة البوت أولًا
+    if (p.inQueue) {
+      if (!ghKey()) return showToast("أدخل مفتاح GitHub من الإعدادات أولًا");
+      try {
+        await updateQueue(data => {
+          data.queue.forEach(x => { if (x.id === id) x.text = formatForTelegram({ ...p, ...edited }); });
+        });
+      } catch {
+        return showToast("لم يُحفظ التعديل: تأكد من المفتاح والاتصال");
+      }
+    }
+    Object.assign(poems.find(x => x.id === id), edited);
+    savePoems();
+    render();
+    showToast("تم حفظ التعديل");
+  }
+
   function togglePreview(id) {
     const box = document.getElementById("preview-" + id);
     box.textContent = formatForTelegram(poems.find(x => x.id === id));
@@ -818,7 +864,7 @@
     }
 
     container.innerHTML = list.map(p => `
-      <article class="card">
+      <article class="card" id="card-${p.id}">
         <div class="card-head">
           <div>
             <span class="badge">${p.category}</span>
@@ -836,6 +882,7 @@
             ${p.inQueue ? 'إزالة من النشر' : 'نقل لقسم النشر'}
           </button>`}
           ${currentTab === 'قسم النشر' ? `<button class="success" onclick="sendToTelegram(${p.id})">إرسال للقناة الآن</button>` : ''}
+          <button onclick="editPoem(${p.id})">تعديل</button>
           <button class="danger" onclick="deletePoem(${p.id})">حذف</button>
         </div>
       </article>
