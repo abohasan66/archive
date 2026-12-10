@@ -331,6 +331,15 @@
         <button class="success" onclick="addPoem(true)">حفظ ونقل للنشر</button>
       </div>
     </div>
+
+    <h3 style="margin:22px 0 8px; border-top:1px dashed var(--border); padding-top:14px">إضافة دفعة واحدة</h3>
+    <div class="form-grid">
+      <textarea id="bulkText" placeholder="القسم: عتاب&#10;الشاعر: ...&#10;الشطر الأول&#10;الشطر الثاني&#10;---"></textarea>
+      <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+        <button onclick="addBulk(false)">حفظ الدفعة فقط</button>
+        <button class="success" onclick="addBulk(true)">حفظ الدفعة ونقلها للنشر</button>
+      </div>
+    </div>
   </section>
 
   <!-- إعدادات التليجرام -->
@@ -617,6 +626,67 @@
     render();
     showToast("تمت الإضافة للأرشيف");
     if (andQueue) toggleQueue(poems[0].id);
+  }
+
+  const CATS = ["وجدانيات", "حكمة عميقة", "عتاب", "إيمانيات"];
+
+  function parseBulk(raw) {
+    const items = [], bad = [];
+    raw.replace(/```.*$/gm, "")
+      .split(/^[ \t]*(?:[-—–]{2,}|—)[ \t]*$/m)
+      .map(b => b.replace(/[*#]/g, "").split("\n").map(l => l.trim()).filter(Boolean))
+      .filter(lines => lines.length)
+      .forEach((lines, i) => {
+        let category = "", poet = "";
+        const verses = [];
+        lines.forEach(l => {
+          let m;
+          if ((m = l.match(/^القسم\s*[:：]\s*(.*)$/))) category = m[1].trim();
+          else if ((m = l.match(/^الشاعر\s*[:：]\s*(.*)$/))) poet = m[1].trim();
+          else verses.push(l);
+        });
+        if (/^(مجهول|غير معروف|بدون نسبة)$/.test(poet)) poet = "";
+        // كل مختارة: قسم معروف وأشطر زوجية العدد
+        if (!CATS.includes(category) || !verses.length || verses.length % 2) return bad.push(i + 1);
+        const pairs = [];
+        for (let v = 0; v < verses.length; v += 2) pairs.push(verses.slice(v, v + 2).join("\n"));
+        items.push({ category, poet, text: pairs.join("\n\n") });
+      });
+    return { items, bad };
+  }
+
+  async function addBulk(andQueue) {
+    const box = document.getElementById("bulkText");
+    const { items, bad } = parseBulk(box.value);
+    if (bad.length) return alert("لم يُحفظ شيء. راجع المختارة رقم: " + bad.join("، ") + "\n(القسم صحيح، وكل شطر في سطر)");
+    const key = t => t.replace(/[\u064B-\u0652\s"]/g, "");
+    const seen = new Set(poems.map(p => key(p.text)));
+    const fresh = items.filter(x => !seen.has(key(x.text)) && seen.add(key(x.text)));
+    if (!fresh.length) return showToast(items.length ? "كلها موجودة في الأرشيف" : "الصق المختارات أولًا");
+    if (andQueue && !ghKey()) {
+      toggleSection("tgPanel");
+      return showToast("أدخل مفتاح GitHub أولًا");
+    }
+    const counts = CATS.map(c => `${c}: ${fresh.filter(x => x.category === c).length}`).join("\n");
+    const skipped = items.length - fresh.length;
+    if (!confirm(`المختارات الجديدة: ${fresh.length}\n${counts}${skipped ? "\nمكررة لن تُضاف: " + skipped : ""}\n\n${andQueue ? "حفظها ونقلها للنشر؟" : "حفظها في الأرشيف؟"}`)) return;
+    const now = Date.now();
+    const added = fresh.map((x, i) => ({ id: now + i, ...x, inQueue: false }));
+    poems = added.concat(poems);
+    savePoems();
+    box.value = "";
+    toggleSection("addPanel");
+    render();
+    if (!andQueue) return showToast("تمت الإضافة للأرشيف");
+    try {
+      await updateQueue(data => {
+        const have = new Set(data.queue.map(x => x.id));
+        added.filter(p => !have.has(p.id)).forEach(p => data.queue.push({ id: p.id, text: formatForTelegram(p) }));
+      });
+      showToast("دخلت قائمة النشر الآلي");
+    } catch {
+      showToast("حُفظت في الأرشيف ولم تدخل النشر: تأكد من المفتاح والاتصال");
+    }
   }
 
   function saveTgSettings() {
