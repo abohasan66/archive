@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>أرشيف — مختارات الشعر العربي</title>
   <style>
     :root {
@@ -24,7 +24,7 @@
 
     body {
       margin: 0;
-      font-family: "Geeza Pro", "SF Arabic", "Amiri", "Traditional Arabic", Tahoma, Arial, sans-serif;
+      font-family: -apple-system, system-ui, "SF Arabic", Tahoma, Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
       line-height: 1.8;
@@ -253,6 +253,42 @@
     @media (max-width: 600px) {
       .row-2 { grid-template-columns: 1fr; }
     }
+
+    /* الواجهة الجديدة */
+    header { padding-top: calc(14px + env(safe-area-inset-top)); }
+    .header-inner { flex-wrap: nowrap; }
+    .brand h1 { font-size: 1.9rem; }
+    .gear { font-size: 1.7rem; padding: 6px 13px; }
+    main { margin-bottom: calc(130px + env(safe-area-inset-bottom)); }
+    .tabs { flex-wrap: wrap; overflow: visible; }
+    .tab { font-size: 1.15rem; padding: 9px 17px; }
+    .verses { font-size: 1.35rem; line-height: 2; }
+    .badge { font-size: 0.95rem; }
+    .poet { font-size: 1.05rem; }
+    .card-actions button, .panel button { font-size: 1.1rem; padding: 11px 16px; }
+    .card-actions button { flex: 1 1 40%; }
+    input, select, textarea { font-size: 1.15rem; }
+    textarea { min-height: 170px; }
+    .view-title { margin: 0 0 12px; font-size: 1.35rem; color: var(--accent); }
+    .bottom-nav {
+      position: fixed; bottom: 0; right: 0; left: 0; z-index: 50;
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      background: var(--surface); border-top: 1px solid var(--border);
+      padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+      box-shadow: 0 -4px 14px rgba(60, 42, 20, 0.08);
+    }
+    .bottom-nav button {
+      position: relative; border: 0; background: none; padding: 6px 2px;
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      font-size: 1.1rem; font-weight: 700; color: var(--muted);
+    }
+    .bottom-nav .icon { font-size: 1.9rem; line-height: 1.2; }
+    .bottom-nav button.active { color: var(--accent); background: var(--accent-soft); }
+    .count {
+      position: absolute; top: 0; left: 14%; min-width: 26px; padding: 0 6px;
+      border-radius: 999px; background: var(--green); color: #fff; font-size: 0.95rem;
+    }
+    .toast { bottom: calc(110px + env(safe-area-inset-bottom)); font-size: 1.05rem; width: max-content; max-width: 92vw; text-align: center; }
   </style>
 </head>
 <body>
@@ -263,10 +299,7 @@
       <h1>أرشيف</h1>
       <p>مختارات الشعر العربي الفصيح وتجهيز النشر للتليجرام</p>
     </div>
-    <div class="top-actions">
-      <button onclick="toggleSection('addPanel')">+ إضافة أبيات</button>
-      <button onclick="toggleSection('tgPanel')">إعدادات التليجرام</button>
-    </div>
+    <button class="gear" aria-label="الإعدادات" onclick="toggleSection('tgPanel')">⚙️</button>
   </div>
 </header>
 
@@ -287,7 +320,8 @@
       <textarea id="newText" placeholder="اكتب الأبيات هنا..."></textarea>
       <div style="display:flex; gap:8px; justify-content:flex-end;">
         <button onclick="toggleSection('addPanel')">إلغاء</button>
-        <button class="primary" onclick="addPoem()">حفظ في الأرشيف</button>
+        <button onclick="addPoem(false)">حفظ فقط</button>
+        <button class="success" onclick="addPoem(true)">حفظ ونقل للنشر</button>
       </div>
     </div>
   </section>
@@ -318,13 +352,20 @@
     <button class="tab" onclick="setTab('حكمة عميقة', this)">حكمة عميقة</button>
     <button class="tab" onclick="setTab('عتاب', this)">عتاب</button>
     <button class="tab" onclick="setTab('إيمانيات', this)">إيمانيات</button>
-    <button class="tab" onclick="setTab('قسم النشر', this)">قسم النشر</button>
-    <button class="tab" onclick="setTab('نُشر', this)">نُشر</button>
   </div>
+
+  <h2 id="viewTitle" class="view-title hidden"></h2>
 
   <!-- قائمة الأبيات -->
   <div id="cardsContainer" class="grid-cards"></div>
 </main>
+
+<nav class="bottom-nav">
+  <button id="navAll" class="active" onclick="showView('الكل')"><span class="icon">📚</span>الأرشيف</button>
+  <button onclick="openAdd()"><span class="icon">➕</span>إضافة</button>
+  <button id="navQueue" onclick="showView('قسم النشر')"><span class="icon">📤</span>النشر<span id="queueCount" class="count hidden"></span></button>
+  <button id="navDone" onclick="showView('نُشر')"><span class="icon">✅</span>نُشر</button>
+</nav>
 
 <div id="toast" class="toast"></div>
 
@@ -382,10 +423,31 @@
 
   function setTab(tab, btn) {
     currentTab = tab;
-    document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
-    btn.classList.add("active");
+    document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b === btn));
     render();
-    if (tab === "قسم النشر" || tab === "نُشر") syncQueue();
+  }
+
+  function showView(view) {
+    currentTab = view;
+    const archive = view === "الكل";
+    document.getElementById("tabs").classList.toggle("hidden", !archive);
+    document.querySelectorAll(".tab").forEach((b, i) => b.classList.toggle("active", i === 0));
+    const title = document.getElementById("viewTitle");
+    title.classList.toggle("hidden", archive);
+    title.textContent = view === "نُشر" ? "ما نُشر" : "في انتظار النشر";
+    document.getElementById("navAll").classList.toggle("active", archive);
+    document.getElementById("navQueue").classList.toggle("active", view === "قسم النشر");
+    document.getElementById("navDone").classList.toggle("active", view === "نُشر");
+    document.getElementById("addPanel").classList.add("hidden");
+    render();
+    window.scrollTo(0, 0);
+    if (!archive) syncQueue();
+  }
+
+  function openAdd() {
+    document.getElementById("addPanel").classList.remove("hidden");
+    window.scrollTo(0, 0);
+    document.getElementById("newText").focus();
   }
 
   // قياس عرض السطر بخط الآيفون (وهو خط تيليجرام فيه)
@@ -523,7 +585,7 @@
     showToast("تم الحذف");
   }
 
-  function addPoem() {
+  function addPoem(andQueue) {
     const category = document.getElementById("newCat").value;
     const poet = document.getElementById("newPoet").value.trim();
     const text = document.getElementById("newText").value.trim();
@@ -542,6 +604,7 @@
     toggleSection("addPanel");
     render();
     showToast("تمت الإضافة للأرشيف");
+    if (andQueue) toggleQueue(poems[0].id);
   }
 
   function saveTgSettings() {
@@ -601,7 +664,15 @@
 
   const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
+  function updateCount() {
+    const n = poems.filter(p => p.inQueue).length;
+    const badge = document.getElementById("queueCount");
+    badge.textContent = n;
+    badge.classList.toggle("hidden", !n);
+  }
+
   function render() {
+    updateCount();
     const container = document.getElementById("cardsContainer");
     let list = poems;
     if (currentTab === "قسم النشر") {
