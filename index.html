@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>أرشيف — مختارات الشعر العربي</title>
+  <title>أرشيف السلاف — مختارات الشعر العربي</title>
   <style>
     :root {
       --bg: #faf7f2;
@@ -289,6 +289,13 @@
       border-radius: 999px; background: var(--green); color: #fff; font-size: 0.95rem;
     }
     .toast { bottom: calc(110px + env(safe-area-inset-bottom)); font-size: 1.05rem; width: max-content; max-width: 92vw; text-align: center; }
+    .preview {
+      margin: 0 0 14px; padding: 12px 14px; border-radius: 14px;
+      background: var(--green-soft); border: 1px solid #cfe3d5;
+      white-space: pre-wrap; font: 17px/1.6 -apple-system, system-ui, sans-serif;
+    }
+    .queue-info { margin: -4px 0 14px; font-size: 1.1rem; font-weight: 700; color: var(--green); }
+    .queue-info.empty { color: var(--danger); }
   </style>
 </head>
 <body>
@@ -296,7 +303,7 @@
 <header>
   <div class="header-inner">
     <div class="brand">
-      <h1>أرشيف</h1>
+      <h1>أرشيف السلاف</h1>
       <p>مختارات الشعر العربي الفصيح وتجهيز النشر للتليجرام</p>
     </div>
     <button class="gear" aria-label="الإعدادات" onclick="toggleSection('tgPanel')">⚙️</button>
@@ -338,8 +345,10 @@
         <input id="tgChannel" type="text" placeholder="معرّف القناة (@channel)" />
       </div>
       <input id="ghKey" type="password" placeholder="مفتاح GitHub (للنشر الآلي)" />
-      <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
         <button onclick="exportData()">تصدير نسخة احتياطية</button>
+        <button onclick="document.getElementById('importFile').click()">استعادة نسخة احتياطية</button>
+        <input id="importFile" type="file" accept=".json,application/json" class="hidden" onchange="importData(this)" />
         <button class="primary" onclick="saveTgSettings()">حفظ الإعدادات</button>
       </div>
     </div>
@@ -355,6 +364,8 @@
   </div>
 
   <h2 id="viewTitle" class="view-title hidden"></h2>
+
+  <div id="queueInfo" class="queue-info hidden"></div>
 
   <!-- قائمة الأبيات -->
   <div id="cardsContainer" class="grid-cards"></div>
@@ -572,7 +583,8 @@
 
   async function deletePoem(id) {
     const old = poems.find(x => x.id === id);
-    if (old && old.inQueue && ghKey()) {
+    if (!old || !confirm("هل تريد حذف هذه الأبيات؟\n\n" + old.text.split("\n")[0])) return;
+    if (old.inQueue && ghKey()) {
       try {
         await updateQueue(data => { data.queue = data.queue.filter(x => x.id !== id); });
       } catch {
@@ -662,6 +674,52 @@
     a.click();
   }
 
+  // تدمج النسخة مع الموجود ولا تمسح شيئًا
+  async function importData(input) {
+    const file = input.files[0];
+    input.value = "";
+    if (!file) return;
+    try {
+      const cats = ["وجدانيات", "حكمة عميقة", "عتاب", "إيمانيات"];
+      const items = JSON.parse(await file.text()).map(x => {
+        if (!Number.isFinite(x.id) || typeof x.text !== "string") throw new Error("bad");
+        return {
+          id: x.id,
+          text: x.text,
+          poet: typeof x.poet === "string" ? x.poet : "",
+          category: cats.includes(x.category) ? x.category : cats[0],
+          inQueue: !!x.inQueue,
+          published: !!x.published
+        };
+      });
+      if (!confirm(`في النسخة ${items.length} من المختارات. هل تريد استعادتها؟`)) return;
+      const ids = new Set(items.map(x => x.id));
+      poems = items.concat(poems.filter(p => !ids.has(p.id)));
+      savePoems();
+      render();
+      showToast("تمت الاستعادة");
+      syncQueue();
+    } catch {
+      showToast("هذا الملف ليس نسخة احتياطية صالحة");
+    }
+  }
+
+  function togglePreview(id) {
+    const box = document.getElementById("preview-" + id);
+    box.textContent = formatForTelegram(poems.find(x => x.id === id));
+    box.classList.toggle("hidden");
+  }
+
+  function updateQueueInfo() {
+    const box = document.getElementById("queueInfo");
+    box.classList.toggle("hidden", currentTab !== "قسم النشر");
+    const n = poems.filter(p => p.inQueue).length;
+    box.classList.toggle("empty", !n);
+    box.textContent = n
+      ? `الجاهز للنشر: ${n} · الأيام المغطاة: ${n / 2} (منشوران يوميًا)`
+      : "القائمة فارغة، لن يُنشر شيء في الموعد القادم";
+  }
+
   const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
   function updateCount() {
@@ -673,6 +731,7 @@
 
   function render() {
     updateCount();
+    updateQueueInfo();
     const container = document.getElementById("cardsContainer");
     let list = poems;
     if (currentTab === "قسم النشر") {
@@ -699,7 +758,9 @@
           <span class="poet">${esc(p.poet || 'بدون نسبة')}</span>
         </div>
         <div class="verses">${esc(p.text)}</div>
+        <div class="preview hidden" id="preview-${p.id}"></div>
         <div class="card-actions">
+          <button onclick="togglePreview(${p.id})">معاينة المنشور</button>
           <button onclick="copyPoem(${p.id})">نسخ للتليجرام</button>
           ${p.published ? '' : `<button class="${p.inQueue ? '' : 'primary'}" onclick="toggleQueue(${p.id})">
             ${p.inQueue ? 'إزالة من النشر' : 'نقل لقسم النشر'}
