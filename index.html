@@ -303,6 +303,7 @@
         <input id="tgToken" type="text" placeholder="Bot Token من @BotFather" />
         <input id="tgChannel" type="text" placeholder="معرّف القناة (@channel)" />
       </div>
+      <input id="ghKey" type="password" placeholder="مفتاح GitHub (للنشر الآلي)" />
       <div style="display:flex; gap:8px; justify-content:flex-end;">
         <button onclick="exportData()">تصدير نسخة احتياطية</button>
         <button class="primary" onclick="saveTgSettings()">حفظ الإعدادات</button>
@@ -318,6 +319,7 @@
     <button class="tab" onclick="setTab('عتاب', this)">عتاب</button>
     <button class="tab" onclick="setTab('إيمانيات', this)">إيمانيات</button>
     <button class="tab" onclick="setTab('قسم النشر', this)">قسم النشر</button>
+    <button class="tab" onclick="setTab('نُشر', this)">نُشر</button>
   </div>
 
   <!-- قائمة الأبيات -->
@@ -383,6 +385,7 @@
     document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
     render();
+    if (tab === "قسم النشر" || tab === "نُشر") syncQueue();
   }
 
   // قياس عرض السطر بخط الآيفون (وهو خط تيليجرام فيه)
@@ -433,16 +436,87 @@
     });
   }
 
-  function toggleQueue(id) {
-    const p = poems.find(x => x.id === id);
-    if (!p) return;
-    p.inQueue = !p.inQueue;
-    savePoems();
-    render();
-    showToast(p.inQueue ? "نُقلت إلى قسم النشر" : "أُزيلت من قسم النشر");
+  // قائمة البوت محفوظة في ملف queue.json داخل المستودع
+  const QUEUE_URL = "https://api.github.com/repos/abohasan66/archive/contents/queue.json";
+  const ghKey = () => localStorage.getItem("archive_gh_key");
+
+  async function readQueue() {
+    const res = await fetch(`${QUEUE_URL}?ref=main&t=${Date.now()}`, {
+      headers: { Authorization: `Bearer ${ghKey()}` }, cache: "no-store"
+    });
+    if (res.status === 404) return { data: { queue: [], published: [] } };
+    if (!res.ok) throw new Error(res.status);
+    const file = await res.json();
+    const bytes = Uint8Array.from(atob(file.content.replace(/\s/g, "")), c => c.charCodeAt(0));
+    return { data: JSON.parse(new TextDecoder().decode(bytes)), sha: file.sha };
   }
 
-  function deletePoem(id) {
+  async function updateQueue(change) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { data, sha } = await readQueue();
+      change(data);
+      const bytes = new TextEncoder().encode(JSON.stringify(data, null, 1));
+      const res = await fetch(QUEUE_URL, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${ghKey()}` },
+        body: JSON.stringify({
+          message: "تحديث قائمة النشر",
+          content: btoa(Array.from(bytes, b => String.fromCharCode(b)).join("")),
+          branch: "main",
+          sha
+        })
+      });
+      if (res.ok) { applyQueue(data); return; }
+      if (res.status !== 409) throw new Error(res.status);
+    }
+    throw new Error("conflict");
+  }
+
+  function applyQueue(data) {
+    poems.forEach(p => {
+      p.inQueue = data.queue.some(x => x.id === p.id);
+      p.published = data.published.some(x => x.id === p.id);
+    });
+    savePoems();
+    render();
+  }
+
+  async function syncQueue() {
+    if (!ghKey()) return;
+    try { applyQueue((await readQueue()).data); }
+    catch { showToast("تعذّر الاتصال بقائمة النشر: تأكد من مفتاح GitHub"); }
+  }
+
+  async function toggleQueue(id) {
+    const p = poems.find(x => x.id === id);
+    if (!p) return;
+    if (!ghKey()) {
+      toggleSection("tgPanel");
+      return showToast("أدخل مفتاح GitHub أولًا");
+    }
+    const add = !p.inQueue;
+    try {
+      await updateQueue(data => {
+        data.queue = data.queue.filter(x => x.id !== id);
+        if (add && !data.published.some(x => x.id === id)) {
+          data.queue.push({ id, text: formatForTelegram(p) });
+        }
+      });
+      showToast(add ? "دخلت قائمة النشر الآلي" : "أُزيلت من قسم النشر");
+    } catch {
+      showToast("لم تُحفظ: تأكد من مفتاح GitHub والاتصال");
+    }
+  }
+
+  async function deletePoem(id) {
+    const old = poems.find(x => x.id === id);
+    if (old && old.inQueue && ghKey()) {
+      try {
+        await updateQueue(data => { data.queue = data.queue.filter(x => x.id !== id); });
+      } catch {
+        return showToast("لم تُحذف: تعذّر تحديث قائمة النشر");
+      }
+    }
     poems = poems.filter(x => x.id !== id);
     savePoems();
     render();
@@ -473,8 +547,10 @@
   function saveTgSettings() {
     localStorage.setItem("archive_tg_token", document.getElementById("tgToken").value.trim());
     localStorage.setItem("archive_tg_channel", document.getElementById("tgChannel").value.trim());
+    localStorage.setItem("archive_gh_key", document.getElementById("ghKey").value.trim());
     toggleSection("tgPanel");
-    showToast("تم حفظ إعدادات التليجرام");
+    showToast("تم حفظ الإعدادات");
+    syncQueue();
   }
 
   async function sendToTelegram(id) {
@@ -496,6 +572,17 @@
       const data = await res.json();
       if (data.ok) {
         showToast("تم الإرسال إلى القناة بنجاح");
+        if (ghKey()) {
+          // ما أُرسل يدويًا يخرج من القائمة حتى لا يتكرر
+          try {
+            await updateQueue(d => {
+              d.queue = d.queue.filter(x => x.id !== id);
+              d.published.push({ id, text: formatForTelegram(p), at: new Date().toISOString() });
+            });
+          } catch {
+            showToast("أُرسلت، لكن أزلها يدويًا من قسم النشر حتى لا تتكرر");
+          }
+        }
       } else {
         showToast("تعذّر الإرسال: تأكد من صلاحية البوت في القناة");
       }
@@ -512,11 +599,15 @@
     a.click();
   }
 
+  const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+
   function render() {
     const container = document.getElementById("cardsContainer");
     let list = poems;
     if (currentTab === "قسم النشر") {
       list = poems.filter(p => p.inQueue);
+    } else if (currentTab === "نُشر") {
+      list = poems.filter(p => p.published);
     } else if (currentTab !== "الكل") {
       list = poems.filter(p => p.category === currentTab);
     }
@@ -532,15 +623,16 @@
           <div>
             <span class="badge">${p.category}</span>
             ${p.inQueue ? '<span class="badge ready">جاهز للنشر</span>' : ''}
+            ${p.published ? '<span class="badge ready">نُشر</span>' : ''}
           </div>
-          <span class="poet">${p.poet || 'بدون نسبة'}</span>
+          <span class="poet">${esc(p.poet || 'بدون نسبة')}</span>
         </div>
-        <div class="verses">${p.text}</div>
+        <div class="verses">${esc(p.text)}</div>
         <div class="card-actions">
           <button onclick="copyPoem(${p.id})">نسخ للتليجرام</button>
-          <button class="${p.inQueue ? '' : 'primary'}" onclick="toggleQueue(${p.id})">
+          ${p.published ? '' : `<button class="${p.inQueue ? '' : 'primary'}" onclick="toggleQueue(${p.id})">
             ${p.inQueue ? 'إزالة من النشر' : 'نقل لقسم النشر'}
-          </button>
+          </button>`}
           ${currentTab === 'قسم النشر' ? `<button class="success" onclick="sendToTelegram(${p.id})">إرسال للقناة الآن</button>` : ''}
           <button class="danger" onclick="deletePoem(${p.id})">حذف</button>
         </div>
@@ -550,7 +642,9 @@
 
   document.getElementById("tgToken").value = localStorage.getItem("archive_tg_token") || "";
   document.getElementById("tgChannel").value = localStorage.getItem("archive_tg_channel") || "";
+  document.getElementById("ghKey").value = ghKey() || "";
   render();
+  syncQueue();
 </script>
 
 </body>
