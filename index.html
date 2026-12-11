@@ -701,7 +701,8 @@
 
   function applyQueue(data) {
     poems.forEach(p => {
-      p.inQueue = data.queue.some(x => x.id === p.id);
+      p.qpos = data.queue.findIndex(x => x.id === p.id);
+      p.inQueue = p.qpos >= 0;
       p.published = data.published.some(x => x.id === p.id);
     });
     savePoems();
@@ -978,6 +979,33 @@
     showToast("تم حفظ التعديل");
   }
 
+  // موعد كل منشور في القائمة: الثانية ظهرًا والتاسعة مساءً بتوقيت الرياض
+  function slotLabel(i) {
+    const R = 3 * 3600e3, now = Date.now() + R;
+    let day = Math.floor(now / 864e5), slot = 0;
+    const t = now - day * 864e5;
+    if (t >= 21 * 3600e3) { day++; } else if (t >= 14 * 3600e3) { slot = 1; }
+    const k = slot + i;
+    const d = day + Math.floor(k / 2), isEve = k % 2 === 1;
+    const diff = d - Math.floor(now / 864e5);
+    const names = ["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+    const dayName = diff === 0 ? "اليوم" : diff === 1 ? "غدًا" : diff === 2 ? "بعد غد" : names[new Date(d * 864e5).getUTCDay()];
+    return `${dayName} · ${isEve ? "المساء" : "الظهر"}`;
+  }
+
+  async function moveInQueue(id, dir) {
+    if (!ghKey()) return showToast("أدخل مفتاح GitHub من الإعدادات أولًا");
+    try {
+      await updateQueue(data => {
+        const i = data.queue.findIndex(x => x.id === id), j = i + dir;
+        if (i < 0 || j < 0 || j >= data.queue.length) return;
+        [data.queue[i], data.queue[j]] = [data.queue[j], data.queue[i]];
+      });
+    } catch {
+      showToast("لم يُحفظ الترتيب: تأكد من المفتاح والاتصال");
+    }
+  }
+
   function togglePreview(id) {
     const box = document.getElementById("preview-" + id);
     box.textContent = formatForTelegram(poems.find(x => x.id === id));
@@ -1009,7 +1037,7 @@
     const container = document.getElementById("cardsContainer");
     let list = poems;
     if (currentTab === "قسم النشر") {
-      list = poems.filter(p => p.inQueue);
+      list = poems.filter(p => p.inQueue).sort((a, b) => a.qpos - b.qpos);
     } else if (currentTab === "نُشر") {
       list = poems.filter(p => p.published);
     } else {
@@ -1037,12 +1065,12 @@
       return;
     }
 
-    container.innerHTML = list.map(p => `
+    container.innerHTML = list.map((p, idx) => `
       <article class="card ${p.approved && !p.published ? 'approved' : ''}" id="card-${p.id}">
         <div class="card-head">
           <div>
             <span class="badge">${p.category}</span>
-            ${p.inQueue ? '<span class="badge ready">جاهز للنشر</span>' : ''}
+            ${p.inQueue ? `<span class="badge ready">${currentTab === 'قسم النشر' ? slotLabel(idx) : 'جاهز للنشر'}</span>` : ''}
             ${p.published ? '<span class="badge ready">نُشر</span>' : ''}
           </div>
           <div class="seal-slot">${p.approved && !p.published ? `<div class="seal ${p.id === justStamped ? 'stamping' : ''}">أُجيزت</div>` : ''}</div>
@@ -1052,6 +1080,7 @@
         <div class="preview hidden" id="preview-${p.id}"></div>
         <div class="card-actions">
           ${p.published || p.inQueue ? '' : `<button class="approve" onclick="toggleApprove(${p.id})">${p.approved ? 'إلغاء الإجازة' : '✓ إجازة للنشر'}</button>`}
+          ${currentTab === 'قسم النشر' ? `<button onclick="moveInQueue(${p.id}, -1)" ${idx === 0 ? 'disabled' : ''}>⬆️ قدّم</button><button onclick="moveInQueue(${p.id}, 1)" ${idx === list.length - 1 ? 'disabled' : ''}>⬇️ أخّر</button>` : ''}
           <button onclick="togglePreview(${p.id})">معاينة المنشور</button>
           <button onclick="copyPoem(${p.id})">نسخ للتليجرام</button>
           ${p.published ? '' : `<button class="${p.inQueue ? '' : 'primary'}" onclick="toggleQueue(${p.id})">
