@@ -432,7 +432,94 @@
 
   function savePoems() {
     localStorage.setItem("archive_poems_v1", JSON.stringify(poems));
+    if (ghKey() && localStorage.getItem("archive_base")) syncArchive();
   }
+
+  // الأرشيف الموحد: ملف archive.json في المستودع، وكل جهاز يرفع تغييراته فقط
+  const ARCHIVE_URL = "https://api.github.com/repos/abohasan66/archive/contents/archive.json";
+  const core = p => ({ id: p.id, category: p.category, poet: p.poet || "", text: p.text });
+  const sig = p => JSON.stringify(core(p));
+
+  // تطبق الفرق بين from و to على target
+  function applyDiff(target, from, to) {
+    const f = new Map(from.map(x => [x.id, x]));
+    const t = new Map(to.map(x => [x.id, x]));
+    const out = target
+      .filter(x => !(f.has(x.id) && !t.has(x.id)))
+      .map(x => t.has(x.id) && (!f.has(x.id) || sig(f.get(x.id)) !== sig(t.get(x.id))) ? core(t.get(x.id)) : x);
+    const have = new Set(out.map(x => x.id));
+    return to.filter(x => !f.has(x.id) && !have.has(x.id)).map(core).concat(out);
+  }
+
+  async function readArchive() {
+    const res = await fetch(`${ARCHIVE_URL}?ref=main&t=${Date.now()}`, {
+      headers: { Authorization: `Bearer ${ghKey()}`, Accept: "application/vnd.github+json" }, cache: "no-store"
+    });
+    if (res.status === 404) return { data: null };
+    if (!res.ok) throw new Error(res.status);
+    const file = await res.json();
+    const bytes = Uint8Array.from(atob(file.content.replace(/\s/g, "")), c => c.charCodeAt(0));
+    return { data: JSON.parse(new TextDecoder().decode(bytes)), sha: file.sha };
+  }
+
+  async function writeArchive(list, sha) {
+    const bytes = new TextEncoder().encode(JSON.stringify(list, null, 1));
+    return fetch(ARCHIVE_URL, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${ghKey()}` },
+      body: JSON.stringify({
+        message: "تحديث الأرشيف",
+        content: btoa(Array.from(bytes, b => String.fromCharCode(b)).join("")),
+        branch: "main",
+        sha
+      })
+    });
+  }
+
+  async function runSync() {
+    if (!ghKey()) return;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { data, sha } = await readArchive();
+      const base = JSON.parse(localStorage.getItem("archive_base"));
+      const snapshot = poems.map(core);
+      let merged;
+      if (!base && !data) {
+        // أول جهاز يملك أرشيفًا محفوظًا هو الذي ينشئ الملف
+        if (!localStorage.getItem("archive_poems_v1")) return;
+        merged = snapshot;
+      } else if (!base) {
+        // جهاز جديد على الأرشيف الموحد: يأخذه كما هو، مع حفظ نسخته القديمة احتياطًا
+        localStorage.setItem("archive_before_sync", JSON.stringify(poems));
+        merged = data;
+      } else {
+        merged = applyDiff(data || base, base, snapshot);
+      }
+      if (!data || JSON.stringify(merged.map(core)) !== JSON.stringify(data.map(core))) {
+        const res = await writeArchive(merged, sha);
+        if (res.status === 409 || res.status === 422) continue;
+        if (!res.ok) throw new Error(res.status);
+      }
+      const flags = new Map(poems.map(p => [p.id, p]));
+      // ما تغيّر أثناء الاتصال لا يضيع
+      const now = base || data ? applyDiff(merged, snapshot, poems.map(core)) : merged;
+      poems = now.map(p => ({
+        ...core(p), inQueue: !!flags.get(p.id)?.inQueue, published: !!flags.get(p.id)?.published
+      }));
+      localStorage.setItem("archive_base", JSON.stringify(merged.map(core)));
+      localStorage.setItem("archive_poems_v1", JSON.stringify(poems));
+      if (!document.querySelector(".card textarea")) render();
+      return;
+    }
+    throw new Error("conflict");
+  }
+
+  let syncChain = Promise.resolve();
+  function syncArchive() {
+    syncChain = syncChain.then(runSync).catch(() => showToast("لم يُحدّث الأرشيف الموحد: تأكد من المفتاح والاتصال"));
+    return syncChain;
+  }
+
+  const textKey = t => t.replace(/[\u064B-\u0652\u0640\u200B-\u200F\s"]/g, "");
 
   function showToast(msg) {
     const t = document.getElementById("toast");
@@ -586,12 +673,15 @@
     try {
       await updateQueue(data => {
         data.queue = data.queue.filter(x => x.id !== id);
-        if (add && !data.published.some(x => x.id === id)) {
+        const dup = data.published.some(x => x.id === id || textKey(x.text) === textKey(formatForTelegram(p)));
+        if (add && dup) throw new Error("dup");
+        if (add) {
           data.queue.push({ id, text: formatForTelegram(p) });
         }
       });
       showToast(add ? "دخلت قائمة النشر الآلي" : "أُزيلت من قسم النشر");
-    } catch {
+    } catch (e) {
+      if (e.message === "dup") return showToast("نُشرت من قبل، لن تتكرر");
       showToast("لم تُحفظ: تأكد من مفتاح GitHub والاتصال");
     }
   }
@@ -617,6 +707,7 @@
     const poet = document.getElementById("newPoet").value.trim();
     const text = document.getElementById("newText").value.trim();
     if (!text) return showToast("اكتب الأبيات أولًا");
+    if (poems.some(p => textKey(p.text) === textKey(text))) return showToast("موجودة من قبل، لم تُضف");
 
     poems.unshift({
       id: Date.now(),
@@ -672,7 +763,7 @@
     const box = document.getElementById("bulkText");
     const { items, bad } = parseBulk(box.value);
     if (bad.length) return alert("لم يُحفظ شيء. راجع المختارة رقم: " + bad.join("، ") + "\n(القسم صحيح، وكل شطر في سطر)");
-    const key = t => t.replace(/[\u064B-\u0652\s"]/g, "");
+    const key = textKey;
     const seen = new Set(poems.map(p => key(p.text)));
     const fresh = items.filter(x => !seen.has(key(x.text)) && seen.add(key(x.text)));
     if (!fresh.length) return showToast(items.length ? "كلها موجودة في الأرشيف" : "الصق المختارات أولًا");
@@ -694,7 +785,8 @@
     try {
       await updateQueue(data => {
         const have = new Set(data.queue.map(x => x.id));
-        added.filter(p => !have.has(p.id)).forEach(p => data.queue.push({ id: p.id, text: formatForTelegram(p) }));
+        const sent = new Set(data.published.map(x => textKey(x.text)));
+        added.filter(p => !have.has(p.id) && !sent.has(textKey(formatForTelegram(p)))).forEach(p => data.queue.push({ id: p.id, text: formatForTelegram(p) }));
       });
       showToast("دخلت قائمة النشر الآلي");
     } catch {
@@ -708,7 +800,7 @@
     localStorage.setItem("archive_gh_key", document.getElementById("ghKey").value.trim());
     toggleSection("tgPanel");
     showToast("تم حفظ الإعدادات");
-    syncQueue();
+    syncArchive().then(syncQueue);
   }
 
   async function sendToTelegram(id) {
@@ -867,8 +959,8 @@
       list = poems.filter(p => p.inQueue);
     } else if (currentTab === "نُشر") {
       list = poems.filter(p => p.published);
-    } else if (currentTab !== "الكل") {
-      list = poems.filter(p => p.category === currentTab);
+    } else {
+      list = poems.filter(p => !p.inQueue && !p.published && (currentTab === "الكل" || p.category === currentTab));
     }
 
     if (!list.length) {
@@ -906,7 +998,9 @@
   document.getElementById("tgChannel").value = localStorage.getItem("archive_tg_channel") || "";
   document.getElementById("ghKey").value = ghKey() || "";
   render();
-  syncQueue();
+  const syncAll = () => syncArchive().then(syncQueue);
+  syncAll();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) syncAll(); });
 </script>
 
 </body>
