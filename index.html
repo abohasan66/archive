@@ -555,7 +555,7 @@
       // ما تغيّر أثناء الاتصال لا يضيع
       const now = base || data ? applyDiff(merged, snapshot, poems.map(core)) : merged;
       poems = now.map(p => ({
-        ...core(p), inQueue: !!flags.get(p.id)?.inQueue, published: !!flags.get(p.id)?.published
+        ...core(p), inQueue: !!flags.get(p.id)?.inQueue, published: !!flags.get(p.id)?.published, qpos: flags.get(p.id)?.qpos ?? -1
       }));
       localStorage.setItem("archive_base", JSON.stringify(merged.map(core)));
       localStorage.setItem("archive_poems_v1", JSON.stringify(poems));
@@ -1037,7 +1037,7 @@
     const container = document.getElementById("cardsContainer");
     let list = poems;
     if (currentTab === "قسم النشر") {
-      list = poems.filter(p => p.inQueue).sort((a, b) => a.qpos - b.qpos);
+      list = poems.filter(p => p.inQueue).sort((a, b) => (a.qpos ?? 1e9) - (b.qpos ?? 1e9));
     } else if (currentTab === "نُشر") {
       list = poems.filter(p => p.published);
     } else {
