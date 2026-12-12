@@ -296,6 +296,10 @@
     }
     .queue-info { margin: -4px 0 14px; font-size: 1.1rem; font-weight: 700; color: var(--green); }
     .queue-info.empty { color: var(--danger); }
+    /* مربعات كتابة الأبيات: اتجاه ثابت من اليمين */
+    textarea.verse-box { direction: rtl; unicode-bidi: isolate; text-align: right; }
+    .marks { display: flex; gap: 8px; }
+    .marks button { flex: 1; font-size: 1.5rem; padding: 6px 0; line-height: 1.2; }
     /* الإجازة */
     .review {
       display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 14px;
@@ -392,7 +396,8 @@
         </select>
         <input id="newPoet" type="text" placeholder="اسم الشاعر (اختياري)" />
       </div>
-      <textarea id="newText" placeholder="اكتب الأبيات هنا..."></textarea>
+      <div class="marks" id="newMarks"></div>
+      <textarea id="newText" class="verse-box" dir="rtl" placeholder="اكتب الأبيات هنا..."></textarea>
       <div style="display:flex; gap:8px; justify-content:flex-end;">
         <button onclick="toggleSection('addPanel')">إلغاء</button>
         <button onclick="addPoem(false)">حفظ فقط</button>
@@ -660,6 +665,26 @@
     document.getElementById("newText").focus();
   }
 
+  // أزرار العلامات: تُدرج العلامة عند المؤشر دون أن يفقد المربع تركيزه
+  const MARK_LIST = ["؟", "!", "،", "؛", "؟!"];
+  const marksHtml = () => MARK_LIST.map(m =>
+    `<button type="button" onpointerdown="event.preventDefault()" onmousedown="event.preventDefault()" onclick="insertMark(this, '${m}')">${m}</button>`
+  ).join("");
+  function insertMark(btn, mark) {
+    const ta = btn.parentElement.nextElementSibling;
+    if (!ta || ta.tagName !== "TEXTAREA") return;
+    ta.focus();
+    const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a;
+    ta.setRangeText(mark, a, b, "end");
+  }
+  document.getElementById("newMarks").innerHTML = marksHtml();
+
+  // العلامة جزء من الشطر: تلتصق بآخر كلمة، ولا مسافة قبلها
+  const MARKS_RE = /\s+(?=[؟!?،؛:.]+(?:\s|$))/g;
+  const tidyLine = l => l.replace(/\s+/g, " ").replace(MARKS_RE, "").trim();
+  const tidyText = t => t.split("\n").map(tidyLine).join("\n");
+  const RLM = "\u200f";
+
   // قياس عرض السطر بخط الآيفون (وهو خط تيليجرام فيه)
   const ruler = document.createElement("canvas").getContext("2d");
   ruler.font = "17px -apple-system, system-ui, sans-serif";
@@ -688,14 +713,15 @@
   function formatForTelegram(p) {
     // النثر يُنشر كما كُتب، دون تقسيم أشطر أو تمديد
     if (p.category === PROSE) return p.text.trim() + (p.poet ? `\n\n📝 ${p.poet}` : "");
-    const lines = p.text.split("\n").map(l => l.trim().replace(/\s+/g, " ")).filter(Boolean);
+    const lines = p.text.split("\n").map(tidyLine).filter(Boolean);
     // غير المنسوب يوضع بين علامتي تنصيص
     if (!p.poet && lines.length) {
       lines[0] = '"' + lines[0];
       lines[lines.length - 1] += '"';
     }
     const target = Math.max(...lines.map(widthOf));
-    const even = lines.map(l => justifyLine(l, target));
+    // علامة الاتجاه في آخر كل سطر تمنع انقلاب علامات الترقيم إلى جهة أخرى
+    const even = lines.map(l => justifyLine(l, target) + RLM);
     const verses = [];
     for (let i = 0; i < even.length; i += 2) verses.push(even.slice(i, i + 2).join("\n"));
     if (p.poet) verses.push(`📝 ${p.poet}`);
@@ -805,7 +831,7 @@
   function addPoem(andQueue) {
     const category = document.getElementById("newCat").value;
     const poet = document.getElementById("newPoet").value.trim();
-    const text = document.getElementById("newText").value.trim();
+    const text = tidyText(document.getElementById("newText").value.trim());
     if (!text) return showToast("اكتب الأبيات أولًا");
     if (poems.some(p => textKey(p.text) === textKey(text))) return showToast("موجودة من قبل، لم تُضف");
 
@@ -989,7 +1015,8 @@
       <div class="form-grid">
         <select>${cats.map(c => `<option>${c}</option>`).join("")}</select>
         <input type="text" placeholder="اسم الشاعر (اتركه فارغًا إن لم يثبت)" />
-        <textarea></textarea>
+        <div class="marks">${marksHtml()}</div>
+        <textarea class="verse-box" dir="rtl"></textarea>
         <div class="card-actions">
           <button class="success" onclick="saveEdit(${id})">حفظ التعديل</button>
           <button onclick="render()">إلغاء</button>
@@ -1006,7 +1033,7 @@
     const edited = {
       category: card.querySelector("select").value,
       poet: card.querySelector("input").value.trim(),
-      text: card.querySelector("textarea").value.trim()
+      text: tidyText(card.querySelector("textarea").value.trim())
     };
     if (!edited.text) return showToast("الأبيات فارغة");
     // المختارة المنتظرة يتحدث نصها في قائمة البوت أولًا
