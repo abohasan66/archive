@@ -1067,6 +1067,21 @@
     return `${dayName} · ${isEve ? "المساء" : "الظهر"}`;
   }
 
+  async function moveEdge(id, toFront) {
+    if (!ghKey()) return showToast("أدخل مفتاح GitHub من الإعدادات أولًا");
+    try {
+      await updateQueue(data => {
+        const i = data.queue.findIndex(x => x.id === id);
+        if (i < 0) return;
+        const [item] = data.queue.splice(i, 1);
+        toFront ? data.queue.unshift(item) : data.queue.push(item);
+      });
+      showToast(toFront ? "صار أول المنشورات" : "صار آخر المنشورات");
+    } catch {
+      showToast("لم يُحفظ الترتيب: تأكد من المفتاح والاتصال");
+    }
+  }
+
   async function moveInQueue(id, dir) {
     if (!ghKey()) return showToast("أدخل مفتاح GitHub من الإعدادات أولًا");
     try {
@@ -1154,7 +1169,7 @@
         <div class="preview hidden" id="preview-${p.id}"></div>
         <div class="card-actions">
           ${p.published || p.inQueue ? '' : `<button class="approve" onclick="toggleApprove(${p.id})">${p.approved ? 'إلغاء الإجازة' : '✓ إجازة للنشر'}</button>`}
-          ${currentTab === 'قسم النشر' ? `<button onclick="moveInQueue(${p.id}, -1)" ${idx === 0 ? 'disabled' : ''}>⬆️ قدّم</button><button onclick="moveInQueue(${p.id}, 1)" ${idx === list.length - 1 ? 'disabled' : ''}>⬇️ أخّر</button>` : ''}
+          ${currentTab === 'قسم النشر' ? `<button onclick="moveEdge(${p.id}, true)" ${idx === 0 ? 'disabled' : ''}>⏫ إلى الأول</button><button onclick="moveInQueue(${p.id}, -1)" ${idx === 0 ? 'disabled' : ''}>⬆️ قدّم</button><button onclick="moveInQueue(${p.id}, 1)" ${idx === list.length - 1 ? 'disabled' : ''}>⬇️ أخّر</button><button onclick="moveEdge(${p.id}, false)" ${idx === list.length - 1 ? 'disabled' : ''}>⏬ إلى الآخر</button>` : ''}
           <button onclick="togglePreview(${p.id})">معاينة المنشور</button>
           <button onclick="copyPoem(${p.id})">نسخ للتليجرام</button>
           ${p.published ? '' : `<button class="${p.inQueue ? '' : 'primary'}" onclick="toggleQueue(${p.id})">
