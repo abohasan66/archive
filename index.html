@@ -623,7 +623,9 @@
     return syncChain;
   }
 
-  const textKey = t => t.replace(/[\u064B-\u0652\u0640\u200B-\u200F\s"]/g, "");
+  const SIGNATURE = "@solafaladab";
+  // التوقيع لا يدخل في مقارنة التكرار، فالمنشور قديماً بدونه يبقى معروفاً
+  const textKey = t => t.replace(SIGNATURE, "").replace(/[\u064B-\u0652\u0640\u200B-\u200F\s"]/g, "");
 
   function showToast(msg) {
     const t = document.getElementById("toast");
@@ -710,7 +712,12 @@
   }
 
   // كل شطر في سطر، وكل شطرين معًا، وسطر فارغ بين الأبيات
+  // كل منشور (نسخ، قائمة النشر، إرسال مباشر) ينتهي بمعرّف القناة
   function formatForTelegram(p) {
+    return `${formatBody(p)}\n\n${SIGNATURE}`;
+  }
+
+  function formatBody(p) {
     // النثر يُنشر كما كُتب، دون تقسيم أشطر أو تمديد
     if (p.category === PROSE) return p.text.trim() + (p.poet ? `\n\n📝 ${p.poet}` : "");
     const lines = p.text.split("\n").map(tidyLine).filter(Boolean);
